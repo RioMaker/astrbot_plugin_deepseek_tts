@@ -171,6 +171,12 @@ class Studio:
         job.status = "failed"
 
     def start_design(self, payload):
+        return self._start_voice(payload, import_existing=False)
+
+    def start_import_voice(self, payload):
+        return self._start_voice(payload, import_existing=True)
+
+    def _start_voice(self, payload, *, import_existing):
         self._ensure_idle("design")
         provider = payload.get("provider")
         if not isinstance(provider, str) or provider not in self.designers:
@@ -182,11 +188,12 @@ class Studio:
         slot = required_text(payload.get("speaker_id"), "Speaker ID", 256)
         if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]*", slot):
             raise StudioError("Speaker ID 应为控制台分配的音色代号。")
-        prompt = required_text(payload.get("prompt"), "音色描述", 200)
-        text = required_text(payload.get("text"), "试听文案", 300)
-        language = payload.get("language", 0)
-        if type(language) is not int or language not in (0, 1):
-            raise StudioError("试听语种应为中文或英文。")
+        if not import_existing:
+            prompt = required_text(payload.get("prompt"), "音色描述", 200)
+            text = required_text(payload.get("text"), "试听文案", 300)
+            language = payload.get("language", 0)
+            if type(language) is not int or language not in (0, 1):
+                raise StudioError("试听语种应为中文或英文。")
         saved = self.voices.all()
         existing = next(
             (
@@ -197,7 +204,7 @@ class Studio:
             None,
         )
         if existing and payload.get("replace_slot") is not True:
-            raise StudioError("该槽位已有本地音色。若要重新设计，请勾选覆盖同槽位。")
+            raise StudioError("该槽位已有本地音色。若要更新，请勾选覆盖同槽位。")
         replacing = existing["id"] if existing else None
         active_cover = self._active_job("cover")
         if replacing and active_cover and active_cover.voice_id == replacing:
@@ -208,12 +215,15 @@ class Studio:
             )
 
         async def design(job):
-            job.status = "designing"
+            job.status = "importing" if import_existing else "designing"
             self.root.mkdir(parents=True, exist_ok=True)
             with tempfile.TemporaryDirectory(dir=self.root) as work:
-                result = await self.designers[provider].design(
-                    key, slot, prompt, text, language
-                )
+                if import_existing:
+                    result = await self.designers[provider].import_voice(key, slot)
+                else:
+                    result = await self.designers[provider].design(
+                        key, slot, prompt, text, language
+                    )
                 source = Path(work) / "sample"
                 await asyncio.to_thread(source.write_bytes, result.sample)
                 voice = self.voices.add(
@@ -296,9 +306,7 @@ class Studio:
             voice = self.voices.get(voice_id)
             active_design = self._active_job("design")
             if active_design and active_design.voice_id == voice_id:
-                raise StudioError(
-                    "该音色正在重新设计，请等任务完成后选择新的音色。", 409
-                )
+                raise StudioError("该音色正在更新，请等任务完成后选择新的音色。", 409)
             voice_name = voice["name"]
             sample_path = self.voices.audio_path(voice["id"])
         song_path = self.songs.audio_path(song["id"])
@@ -365,7 +373,7 @@ async def read_sample(path):
     try:
         data = await asyncio.to_thread(read)
     except FileNotFoundError as exc:
-        raise StudioError("音色样音文件不存在，请重新设计音色。", 404) from exc
+        raise StudioError("音色样音文件不存在，请重新导入或设计音色。", 404) from exc
     if len(data) > SAMPLE_LIMIT:
         raise StudioError("音色样音超过大小限制，请重新设计较短样音。")
     audio_type(data)

@@ -3,7 +3,7 @@
 为 AstrBot 接入 DeepSeek 官方 TTS，让可可子使用语音回复。支持海星女声 `stella`、暗潮男声 `tide`，提供配置与试听页面。
 
 - 插件标识：`astrbot_plugin_deepseek_tts`
-- 版本：`0.2.0`
+- 版本：`0.2.1`
 - AstrBot：`>=4.29.4,<5`
 - 当前支持：QQ / OneBot v11（`aiocqhttp`）。其他平台尚未开放。
 
@@ -24,6 +24,9 @@
 在同一页点击 **音色与翻唱**。这一区域只在管理面板运行，不新增 QQ 指令、不会向 QQ 发送歌曲，也不会改变 QQ 的默认音色或自动朗读设置。
 
 1. **设计音色**：开通火山引擎豆包音色设计，使用新版控制台同一项目的 API Key 和已分配的 Speaker ID。在「平台密钥与依赖」保存密钥，再填音色描述和试听文案（中／英文）。设计成功后，样音自动保存到音色库，可试听、下载或直接选择用于翻唱。重复使用已有槽位需明确勾选覆盖；从本地移除音色不会释放火山槽位。
+
+   **导入控制台已有音色**：填入 Speaker ID 和本地显示名称，点击「导入已有音色」，无需填写音色描述或试听文案。插件只查询当前音色并下载平台返回的样音，不重新设计、不消耗设计次数、不调用语音合成。导入完成后可加载试听、下载样音或用于翻唱。相同槽位已有本地记录时，勾选覆盖可更新本地样音；失败时保留原记录。音色未就绪、无可下载样音或 API Key 无权访问时，会提示具体失败阶段。控制台试听成功不代表该项目的 API Key 已获访问权限。
+
 2. **导入并按曲名找歌**：上传有权使用的原唱 MP3、WAV、M4A 或 FLAC（10 秒至 10 分钟，最多 12 MiB），可将「歌名 - 歌手」设为显示名称。导入只保存到 AstrBot 曲库，**不会联网从第三方搜歌或下载**；曲库没有这首歌时，需要先上传素材。
 3. **换声翻唱**：保存 S1 Solutions API Key，选择歌曲和音色，可用海星、暗潮或已设计的音色。设置起点和 10～300 秒的时长，不能超出源歌曲范围。勾选授权并提交后，插件裁剪片段，再把片段与音色样音交给 S1 换声、混音。成品可在页面试听并下载 MP3。
 
@@ -102,6 +105,7 @@ python -m venv .venv
 - [DeepSeek TTS 指南](https://api-docs.deepseek.com/zh-cn/guides/tts/)
 - [DeepSeek TTS API](https://api-docs.deepseek.com/zh-cn/api/tts/)
 - [火山引擎豆包音色设计 API](https://docs.volcengine.com/docs/doubao-voice/sound-design-api?lang=zh)
+- [火山引擎音色状态查询 API](https://docs.volcengine.com/docs/doubao-voice/sound-replica-api-v3?lang=zh)
 - [S1 Solutions 翻唱 API](https://s1solutions.pro/docs)
 - [AstrBot 消息事件与发送前钩子](https://docs.astrbot.app/dev/star/guides/listen-message-event.html)
 - [AstrBot 插件可视化视图与 Bridge](https://docs.astrbot.app/dev/star/guides/plugin-pages.html)

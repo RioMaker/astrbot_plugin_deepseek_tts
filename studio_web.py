@@ -52,6 +52,7 @@ class StudioPage:
             ("state", self.state, "GET"),
             ("keys", self.save_keys, "POST"),
             ("design", self.design, "POST"),
+            ("voices/import", self.import_voice, "POST"),
             ("voices/<voice_id>/audio", self.voice_audio, "GET"),
             ("voices/<voice_id>/remove", self.remove_voice, "POST"),
             ("songs/import", self.import_song, "POST"),
@@ -87,6 +88,9 @@ class StudioPage:
 
     async def design(self):
         return self.studio.start_design(await body())
+
+    async def import_voice(self):
+        return self.studio.start_import_voice(await body())
 
     async def voice_audio(self, voice_id):
         return media(await self.studio.voice_audio(voice_id))

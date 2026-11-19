@@ -144,12 +144,55 @@ class VolcengineVoiceDesigner:
 
     async def _post(self, endpoint, key, payload):
         return await self.http.json(
-            "火山引擎",
+            "火山音色查询" if endpoint == "get_voice" else "火山音色设计",
             "POST",
             f"{VOICE_URL}/{endpoint}",
             headers={"X-Api-Key": key, "X-Api-Request-Id": str(uuid.uuid4())},
             json=payload,
         )
+
+    async def _sample(self, result, *, existing=False):
+        demo = result.get("demo_audio")
+        statuses = result.get("speaker_status")
+        if not demo and isinstance(statuses, list):
+            for model in (5, 4, 3, 2, 1) if existing else (5,):
+                demo = next(
+                    (
+                        item["demo_audio"]
+                        for item in statuses
+                        if isinstance(item, dict)
+                        and type(item.get("model_type")) is int
+                        and item["model_type"] == model
+                        and item.get("demo_audio")
+                    ),
+                    None,
+                )
+                if demo:
+                    break
+        if not demo:
+            return None
+        sample = await self.http.request(
+            "火山音色样音下载", "GET", media_url(demo), limit=SAMPLE_LIMIT
+        )
+        audio_type(sample)
+        remaining = result.get("available_training_times")
+        return VoiceDesign(sample, remaining if type(remaining) is int else None)
+
+    async def import_voice(self, key, slot):
+        result = await self._post("get_voice", key, {"speaker_id": slot})
+        if result.get("speaker_id", slot) != slot:
+            raise StudioError("火山返回的音色代号不匹配，请核对 Speaker ID。", 502)
+        status = result.get("status")
+        if type(status) is not int or status not in (2, 4):
+            raise StudioError(
+                "该音色尚未就绪，请在火山控制台确认已保存且处理成功后再导入。", 502
+            )
+        result = await self._sample(result, existing=True)
+        if result is None:
+            raise StudioError(
+                "该音色暂无可下载的样音，请在火山控制台确认样音可用后再导入。", 502
+            )
+        return result
 
     async def design(self, key, slot, prompt, text, language):
         result = await self._post(
@@ -173,28 +216,9 @@ class VolcengineVoiceDesigner:
                     "火山音色设计未成功，请检查槽位权限与剩余设计次数。", 502
                 )
             if status in (2, 4):
-                demo = result.get("demo_audio")
-                statuses = result.get("speaker_status")
-                if not demo and isinstance(statuses, list):
-                    demo = next(
-                        (
-                            item["demo_audio"]
-                            for item in statuses
-                            if isinstance(item, dict)
-                            and item.get("model_type") == 5
-                            and item.get("demo_audio")
-                        ),
-                        None,
-                    )
-                if demo:
-                    sample = await self.http.request(
-                        "火山引擎", "GET", media_url(demo), limit=SAMPLE_LIMIT
-                    )
-                    audio_type(sample)
-                    remaining = result.get("available_training_times")
-                    return VoiceDesign(
-                        sample, remaining if type(remaining) is int else None
-                    )
+                sample = await self._sample(result)
+                if sample is not None:
+                    return sample
             await asyncio.sleep(3)
             result = await self._post("get_voice", key, {"speaker_id": slot})
 

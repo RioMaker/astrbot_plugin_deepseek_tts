@@ -105,6 +105,108 @@ async def test_volcengine_auth_payload_poll_and_saveable_sample(monkeypatch):
     assert download == ("GET", SAMPLE_URL, {"limit": studio_providers.SAMPLE_LIMIT})
 
 
+@pytest.mark.parametrize("status", [2, 4])
+@pytest.mark.parametrize("model", [None, 1, 4, 5])
+async def test_import_existing_voice_only_queries_and_downloads(status, model):
+    sample = wav_bytes()
+    response = {
+        "status": status,
+        "speaker_id": "S_test",
+        "available_training_times": 14,
+    }
+    if model is None:
+        response["demo_audio"] = SAMPLE_URL
+    else:
+        response["speaker_status"] = [{"model_type": model, "demo_audio": SAMPLE_URL}]
+        if model > 1:
+            response["speaker_status"].insert(
+                0, {"model_type": 1, "demo_audio": "https://audio.example.com/old"}
+            )
+    transport = ScriptedTransport(response, sample)
+    result = await VolcengineVoiceDesigner(transport).import_voice(
+        "voice-key", "S_test"
+    )
+    assert result == VoiceDesign(sample, 14)
+    query, download = transport.calls
+    assert query[:2] == ("POST", f"{VOICE_URL}/get_voice")
+    assert query[2]["json"] == {"speaker_id": "S_test"}
+    assert query[2]["headers"]["X-Api-Key"] == "voice-key"
+    assert download == ("GET", SAMPLE_URL, {"limit": studio_providers.SAMPLE_LIMIT})
+
+
+@pytest.mark.parametrize(
+    ("response", "message"),
+    [
+        ({"status": 0}, "尚未就绪"),
+        ({"status": 1}, "尚未就绪"),
+        ({"status": 3}, "尚未就绪"),
+        ({"status": "2"}, "尚未就绪"),
+        ({"status": True}, "尚未就绪"),
+        ({"status": 2, "speaker_id": "S_other"}, "不匹配"),
+        ({"status": 4}, "暂无可下载"),
+        ({"status": 2, "demo_audio": "https://127.0.0.1/audio"}, "链接无效"),
+    ],
+)
+async def test_import_unavailable_voice_does_not_generate_or_download(
+    response, message
+):
+    transport = ScriptedTransport(response)
+    with pytest.raises(StudioError, match=message):
+        await VolcengineVoiceDesigner(transport).import_voice("voice-key", "S_test")
+    assert len(transport.calls) == 1
+    assert transport.calls[0][1].endswith("/get_voice")
+
+
+async def test_import_route_persists_sample_and_preserves_old_voice_after_failure(
+    plugin,
+):
+    studio = plugin.instance.studio
+    plugin.config["volcengine_voice_api_key"] = "voice-key"
+    sample = wav_bytes(seconds=5)
+    transport = ScriptedTransport(
+        {"status": 2, "demo_audio": SAMPLE_URL, "available_training_times": 14},
+        sample,
+        {"status": 4, "speaker_status": [{"model_type": 5, "demo_audio": SAMPLE_URL}]},
+        b"invalid audio",
+        {"status": 4, "speaker_status": [{"model_type": 5, "demo_audio": SAMPLE_URL}]},
+        sample,
+    )
+    studio.designers["volcengine"] = VolcengineVoiceDesigner(transport)
+    revision = plugin.instance._revision()
+    plugin.request.payload = {
+        key: DESIGN[key] for key in ("provider", "name", "speaker_id")
+    }
+    imported = route(plugin, "voices/import")
+    assert (await imported())["status"] == "preparing"
+    assert (await route(plugin, "design")())["status"] == 409
+    assert (await imported())["status"] == 409
+    await studio.tasks["design"]
+    voice = studio.voices.all()[0]
+    assert studio.jobs["design"].result == {"voice_id": voice["id"], "remaining": 14}
+    assert await studio.voice_audio(voice["id"]) == sample
+    assert Studio(studio.root, plugin.config).voices.all() == [voice]
+    assert plugin.instance._revision() == revision
+    assert "voice-key" not in str(studio.state())
+
+    assert (await imported())["status"] == 400
+    assert len(transport.calls) == 2
+    plugin.request.payload.update(replace_slot=True, name="更新后的名称")
+    await imported()
+    await studio.tasks["design"]
+    assert studio.jobs["design"].status == "failed"
+    assert studio.voices.all() == [voice]
+    assert await studio.voice_audio(voice["id"]) == sample
+    await imported()
+    await studio.tasks["design"]
+    assert studio.jobs["design"].status == "done"
+    replacement = studio.voices.all()[0]
+    assert replacement["name"] == "更新后的名称"
+    assert len(studio.voices.all()) == 1
+    with pytest.raises(StudioError, match="不存在"):
+        await studio.voice_audio(voice["id"])
+    assert await studio.voice_audio(replacement["id"]) == sample
+
+
 async def test_s1_raw_upload_and_lost_start_response_do_not_repeat_billed_calls(
     monkeypatch,
 ):
@@ -167,7 +269,7 @@ async def test_studio_routes_require_login_and_keep_secrets_and_tts_revision_sep
         for name, handler, *_ in plugin.instance.context.routes
         if "/studio/" in name
     ]
-    assert len(studio_routes) == 9
+    assert len(studio_routes) == 10
     for handler in studio_routes:
         assert (await handler())["status"] == 401
     plugin.request.username = "admin"
@@ -265,6 +367,7 @@ async def test_studio_import_design_and_cover_with_custom_and_preset_voices(
     ] == 409
     plugin.request.payload = {**DESIGN, "replace_slot": True}
     assert (await route(plugin, "design")())["status"] == 409
+    assert (await route(plugin, "voices/import")())["status"] == 409
     await studio.tasks["cover"]
     result = await route(plugin, "cover/<job_id>/audio")(job_id=scheduled["id"])
     assert result == {

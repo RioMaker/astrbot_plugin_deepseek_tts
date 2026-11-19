@@ -5,6 +5,7 @@ const sourceLabels = { config: "已保存", environment: "来自环境变量", n
 const active = (job) => job && !["done", "failed"].includes(job.status);
 const statuses = {
   preparing: "正在准备素材…", designing: "正在设计音色，请稍候…",
+  importing: "正在查询已有音色并保存样音…",
   uploading: "正在上传所选歌曲片段和参考样音…", queued: "翻唱任务已排队…",
   running: "正在换声与混音，请稍候…",
 };
@@ -73,7 +74,8 @@ function controls() {
   const designConfigured = ["config", "environment"].includes(state.credentials[$("provider").value]);
   const coverConfigured = state.credentials.s1 !== "none" && state.ffmpeg_ready;
   $("design").disabled = Boolean(designActive) || !designConfigured;
-  $("design").textContent = designActive ? "正在设计…" : designConfigured ? "提交音色设计" : "请先配置设计平台密钥";
+  $("design").textContent = designActive ? "正在处理音色…" : designConfigured ? "提交音色设计" : "请先配置设计平台密钥";
+  $("import-voice").disabled = Boolean(designActive) || !designConfigured;
   $("cover").disabled = Boolean(coverActive) || !coverConfigured || !selectedSong();
   $("cover").textContent = coverActive ? "正在生成…" : !state.ffmpeg_ready ? "等待服务端安装 FFmpeg" : coverConfigured ? "生成翻唱" : "请先配置翻唱平台密钥";
   $("import").disabled = !state.ffmpeg_ready || busy.has("import");
@@ -95,10 +97,10 @@ function render({ voice, song } = {}) {
   $("tools").textContent = state.ffmpeg_ready ? "FFmpeg 和 ffprobe 已就绪。" : "服务端未检测到 FFmpeg / ffprobe：安装并加入 PATH 后刷新。音色设计不依赖它们。";
   $("song-count").textContent = `${state.songs.length} 首`;
   fill($("provider"), Object.entries(designers));
-  fill($("voices"), voices.map(({ id, name }) => [id, name]), voice, "暂无已设计音色");
+  fill($("voices"), voices.map(({ id, name }) => [id, name]), voice, "暂无已保存音色");
   fill($("cover-voice"), [
     ...Object.entries(presets).map(([id, name]) => [id, `默认｜${name}${state.has_preset_key ? "" : "（需 DeepSeek 密钥）"}`]),
-    ...voices.map(({ id, name }) => [id, `设计｜${name}`]),
+    ...voices.map(({ id, name }) => [id, `自定义｜${name}`]),
   ], $("cover-voice").value || defaultVoice);
   $("voices").disabled = !voices.length;
   if (players.voice?.id !== $("voices").value) clearPlayer("voice");
@@ -184,6 +186,21 @@ onForm("design", () => run("design", "design-message", async () => {
   render();
   await refresh();
 }, "正在提交音色设计…"));
+
+$("import-voice").addEventListener("click", () => {
+  if (!$("slot").reportValidity() || !$("name").reportValidity()) return;
+  run("design", "design-message", async () => {
+    const job = await bridge.apiPost("studio/voices/import", {
+      provider: $("provider").value, speaker_id: $("slot").value.trim(),
+      name: $("name").value.trim(), replace_slot: $("replace").checked,
+    });
+    state.jobs.design = job;
+    $("replace").checked = false;
+    message("design-message", "");
+    render();
+    await refresh();
+  }, "正在导入已有音色…");
+});
 
 $("song-file").addEventListener("change", () => {
   $("song-name").value = ($("song-file").files[0]?.name || "").replace(/\.[^.]+$/, "").slice(0, 100);
