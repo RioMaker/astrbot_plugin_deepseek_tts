@@ -3,7 +3,7 @@
 为 AstrBot 接入 DeepSeek 官方 TTS，让可可子使用语音回复。支持海星女声 `stella`、暗潮男声 `tide`，提供配置与试听页面。
 
 - 插件标识：`astrbot_plugin_deepseek_tts`
-- 版本：`0.2.1`
+- 版本：`0.2.2`
 - AstrBot：`>=4.29.4,<5`
 - 当前支持：QQ / OneBot v11（`aiocqhttp`）。其他平台尚未开放。
 
