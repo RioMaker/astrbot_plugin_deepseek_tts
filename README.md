@@ -3,14 +3,14 @@
 为 AstrBot 接入 DeepSeek 官方 TTS，让可可子使用语音回复。支持海星女声 `stella`、暗潮男声 `tide`，提供配置与试听页面。
 
 - 插件标识：`astrbot_plugin_deepseek_tts`
-- 版本：`0.2.2`
+- 版本：`0.2.3`
 - AstrBot：`>=4.29.4,<5`
 - 当前支持：QQ / OneBot v11（`aiocqhttp`）。其他平台尚未开放。
 
 ## 安装与配置
 
 1. 在 AstrBot 插件管理中，通过文件上传安装本插件 ZIP；也可以把插件目录放到 `data/plugins/astrbot_plugin_deepseek_tts` 并重载。
-2. 打开 **DeepSeek TTS → 插件详情 → 语音设置与试听**（新版 WebUI 称为“可视化视图”）。原生插件配置表单也可编辑基础设置；音色设计和翻唱在可视化视图中使用。
+2. 从 WebUI 侧栏打开 **DeepSeek TTS**。原生插件配置表单也可编辑基础设置；音色设计和翻唱在可视化视图中使用。
 3. 填写 **DeepSeek 官方 API Key**，选择音色并保存。也可以在 **AstrBot 进程** 中设置 `DEEPSEEK_API_KEY`；插件配置中的非空 Key 优先使用。只在另一终端设置环境变量不会影响已经启动的 AstrBot。
 4. 在页面填写一段短文，点击“生成试听”。试听使用当前选中的音色和已保存的 Key，不会自动修改默认音色。
 5. 在可可子人格的工具权限中允许 `deepseek_tts_speak`，并确保当前配置文件、会话启用了本插件。对她说“用语音介绍一下自己”。
