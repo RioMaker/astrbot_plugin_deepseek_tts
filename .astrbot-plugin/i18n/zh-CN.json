@@ -1,4 +1,4 @@
 {
-  "pages": {"settings": {"title":"DeepSeek TTS","description":"设置语音回复、设计音色，并从曲库生成翻唱。"}},
-  "views": {"settings": {"title":"DeepSeek TTS","description":"设置语音回复、设计音色，并从曲库生成翻唱。"}}
+  "pages": {"settings": {"title":"DS TTS","description":"设置语音回复、设计音色，并从曲库生成翻唱。"}},
+  "views": {"settings": {"title":"DS TTS","description":"设置语音回复、设计音色，并从曲库生成翻唱。"}}
 }
